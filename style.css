@@ -75,3 +75,7 @@ input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);ba
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .shake{animation:sh .35s}
 @keyframes sh{25%{transform:translate(6px,-4px)}50%{transform:translate(-6px,4px)}75%{transform:translate(4px,2px)}}
+
+.leaflet-control-attribution{background:rgba(15,20,32,.8)!important;color:#8a94a8!important;font-size:10px;margin-bottom:64px!important}
+.leaflet-control-attribution a{color:#3D8BFF!important}
+.leaflet-control-attribution img{vertical-align:middle}

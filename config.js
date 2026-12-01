@@ -1,6 +1,7 @@
 // ===== TURF WARS – GAME CONFIG (edit this file to tune the game) =====
 window.CFG = {
   matchMinutes: 30,
+  mapStyle: 'Night',     // OneMap styles: Night | Default | Grey | Original
   zoneRadius: 30,        // metres – must be inside to attack/upgrade
   archerRange: 50,       // archers-only attacks can start from this far
   maxAccuracy: 35,       // GPS accuracy (m) needed to act (ignored in demo)

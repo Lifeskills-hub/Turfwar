@@ -95,9 +95,14 @@ function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE)); re
 
 /* ---------- map ---------- */
 function initMap() {
-  map = L.map('map', { zoomControl:false, attributionControl:true }).setView([S.me.lat, S.me.lng], 18);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 20, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO'
+  // Singapore OneMap (SLA) basemap – free, no API key. Attribution is REQUIRED by OneMap terms.
+  const sw = L.latLng(1.144, 103.535), ne = L.latLng(1.494, 104.502);
+  map = L.map('map', { zoomControl:false, attributionControl:true, minZoom:11, maxZoom:19,
+    maxBounds: L.latLngBounds(sw, ne), maxBoundsViscosity: 1 }).setView([S.me.lat, S.me.lng], 18);
+  L.tileLayer('https://www.onemap.gov.sg/maps/tiles/' + (CFG.mapStyle || 'Night') + '/{z}/{x}/{y}.png', {
+    detectRetina: true, minZoom: 11, maxZoom: 19,
+    /** DO NOT REMOVE the OneMap attribution below **/
+    attribution: '<img src="https://www.onemap.gov.sg/web-assets/images/logo/om_logo.png" style="height:20px;width:20px;"/>&nbsp;<a href="https://www.onemap.gov.sg/" target="_blank" rel="noopener noreferrer">OneMap</a>&nbsp;&copy;&nbsp;contributors&nbsp;&#124;&nbsp;<a href="https://www.sla.gov.sg/" target="_blank" rel="noopener noreferrer">Singapore Land Authority</a>'
   }).addTo(map);
   accCircle = L.circle([S.me.lat, S.me.lng], { radius: 10, color:'#3D8BFF', weight:1, fillOpacity:.08 }).addTo(map);
   meMarker = L.marker([S.me.lat, S.me.lng], { icon: L.divIcon({ className:'', html:'<div class="me"></div>', iconSize:[26,26], iconAnchor:[13,13] }), zIndexOffset:1000 }).addTo(map);
@@ -462,7 +467,8 @@ function begin(useDemo, resume) {
   const nm = $('nameIn').value.trim(); if (nm) { P.name = nm.slice(0,16); saveProfile(); }
   $('start').classList.remove('show');
   if (resume) { S = resume; demo = !!S.demo; initMap(); if (!demo) startGPS(); else $('gpsInfo').textContent = 'DEMO: tap map to move'; renderTop(); return; }
-  const go = (lat, lng) => { newMatch(lat, lng); initMap(); renderTop(); if (!demo) startGPS(); else $('gpsInfo').textContent = 'DEMO: tap map to move'; toast('Walk to a zone to capture it!'); };
+  const inSG = (lat,lng) => lat>1.144 && lat<1.494 && lng>103.535 && lng<104.502;
+  const go = (lat, lng) => { if (!inSG(lat,lng)) { toast('Outside Singapore – using default campus point'); lat = 1.3796; lng = 103.6957; } newMatch(lat, lng); initMap(); renderTop(); if (!demo) startGPS(); else $('gpsInfo').textContent = 'DEMO: tap map to move'; toast('Walk to a zone to capture it!'); };
   if (demo) {
     const fallback = () => go(1.3796, 103.6957); // default point – change to your campus
     if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => go(p.coords.latitude, p.coords.longitude), fallback, { timeout:5000 });
