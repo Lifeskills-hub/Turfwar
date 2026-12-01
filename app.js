@@ -1,5 +1,5 @@
 'use strict';
-/* ===== TURF WARS – Phase 1.1 (solo vs AI, real GPS, OneMap, exploration + pickups, no energy) ===== */
+/* ===== TURF WARS – Phase 1.2 (solo vs AI, GPS, OneMap, exploration, pickups, survivors return) ===== */
 const TROOPS = {
   sword:  { name:'Swordsman', icon:'⚔️', food:10, gold:0, atk:10, def:10, strong:'archer', weak:'cav',    time:30 },
   archer: { name:'Archer',    icon:'🏹', food:12, gold:0, atk:9,  def:8,  strong:'cav',    weak:'sword',  time:40 },
@@ -12,11 +12,7 @@ const ZT = {
   fort: { icon:'🏰', name:'Fort',      food:0, gold:0, pts:1, def:1.25 },
   hq:   { icon:'🚩', name:'Flag HQ',   food:2, gold:2, pts:3, def:1.1 }
 };
-const PICK = {
-  food:  { icon:'🍖', label:'Food' },
-  gold:  { icon:'🪙', label:'Gold' },
-  chest: { icon:'🎁', label:'Supply chest' }
-};
+const PICK = { food:{ icon:'🍖', label:'Food' }, gold:{ icon:'🪙', label:'Gold' }, chest:{ icon:'🎁', label:'Supply chest' } };
 const STAR_MULT = [0, 1, 1.15, 1.3, 1.5];
 const STAR_COST = [0, 0, 20, 50, 100];
 const ZUP = [null, null, { gold:30, food:20 }, { gold:80, food:50 }, { gold:150, food:0 }];
@@ -35,7 +31,9 @@ const now = () => Date.now();
 const emptyArmy = () => ({ sword:0, archer:0, cav:0, guard:0 });
 const total = a => KEYS.reduce((s,k) => s + (a[k]||0), 0);
 const rnd = (a,b) => a + Math.random()*(b-a);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
 const fmt = ms => { const s = Math.max(0, Math.ceil(ms/1000)); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); };
+const armyText = a => KEYS.filter(k => a[k] > 0).map(k => a[k] + ' ' + TROOPS[k].icon).join('  ') || '0';
 function dist(a, b) {
   const R = 6371000, r = Math.PI/180;
   const dLat = (b.lat-a.lat)*r, dLng = (b.lng-a.lng)*r;
@@ -75,29 +73,26 @@ function newMatch(lat, lng) {
     score: { blue:0, red:0 }, lastMinute: now(), lastAI: now(), kitAt: 0,
     me: { lat, lng }, origin: { lat, lng }, seed: Math.floor(Math.random()*1e9), walked: 0, demo
   };
-  // fixed campus zones from config
   (CFG.zones || []).forEach((z,i) => S.zones.push(makeZone('f'+i, z.name, z.type, z.lat, z.lng, z.owner || 'neutral', 0)));
-  // your home base right next to you
   const home = offset(lat, lng, 20, 20);
   S.zones.push(makeZone('home', 'Blue Base', 'hq', home.lat, home.lng, 'blue', 0));
   S.cells[cellKey(home)] = 1;
   P.matches++; saveProfile();
   if (CFG.dynamicZones) explore(true);
-  if (!CFG.dynamicZones && !(CFG.zones||[]).length) toast('Add zones in config.js or turn on dynamicZones');
   save();
 }
 function makeZone(id, name, type, lat, lng, owner, tier) {
-  const g = emptyArmy(), t = 1 + tier;  // tier grows with distance from start
+  const g = emptyArmy(), t = 1 + tier;
   if (owner === 'red') { g.sword = Math.round(rnd(2,5)*t); g.guard = Math.round(rnd(1,2)*t); g.archer = Math.round(rnd(0,2)*t); }
   if (owner === 'neutral') g.guard = Math.round(rnd(1,3)*t);
   if (owner === 'blue') g.guard = 3;
   if (type === 'hq' && owner === 'red') g.guard += 4;
-  return { id, name: name || ZT[type].name, type, lat, lng, owner, level:1, garrison:g, shieldUntil:0, born: now() };
+  return { id, name: name || ZT[type].name, type, lat, lng, owner, level:1, garrison:g, shieldUntil:0 };
 }
 function save() { if (S) localStorage.setItem(SAVE, JSON.stringify(S)); }
 function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && !s.over ? s : null; } catch(e) { return null; } }
 
-/* ---------- EXPLORATION: zones appear as you move ---------- */
+/* ---------- exploration ---------- */
 function cellKey(p) { const q = toXY(p), c = CFG.cellSize; return Math.floor(q.x/c) + ',' + Math.floor(q.y/c); }
 function explore(silent) {
   if (!CFG.dynamicZones) return;
@@ -112,32 +107,22 @@ function explore(silent) {
     const r = seeded(hash(S.seed, cx+50000, cy+50000));
     if (r() > CFG.zoneChance) continue;
     const pos = offset(S.origin.lat, S.origin.lng, (cx + .2 + r()*.6)*c, (cy + .2 + r()*.6)*c);
-    if (S.zones.some(z => dist(z, pos) < CFG.zoneRadius*2.2)) continue;   // keep apart
+    if (S.zones.some(z => dist(z, pos) < CFG.zoneRadius*2.2)) continue;
     const dFromStart = Math.hypot(centre.x, centre.y);
     const tr = r(), type = tr < .35 ? 'farm' : tr < .65 ? 'mine' : tr < .85 ? 'fort' : 'hq';
-    const redChance = Math.min(.75, .25 + dFromStart/1500);          // further = more enemy turf
-    const owner = r() < redChance ? 'red' : 'neutral';
-    const tier = Math.min(3, dFromStart/600);                          // further = stronger garrisons
+    const owner = r() < Math.min(.75, .25 + dFromStart/1500) ? 'red' : 'neutral';
     const name = ZT[type].name + ' ' + NAMES[Math.floor(r()*NAMES.length)];
-    const z = makeZone('c' + key, name, type, pos.lat, pos.lng, owner, tier);
+    const z = makeZone('c' + key, name, type, pos.lat, pos.lng, owner, Math.min(3, dFromStart/600));
     z.isNew = !silent; S.zones.push(z); fresh.push(z);
   }
   fresh.forEach(drawZone);
-  if (fresh.length && !silent) {
-    P.discovered += fresh.length; addXP(2*fresh.length);
-    toast('🗺️ ' + fresh.length + ' new turf discovered!'); vib(40);
-  }
+  if (fresh.length && !silent) { P.discovered += fresh.length; addXP(2*fresh.length); toast('🗺️ ' + fresh.length + ' new turf discovered!'); vib(40); }
 }
 
-/* ---------- RESOURCE PICKUPS ---------- */
+/* ---------- pickups ---------- */
 function spawnPickups() {
   const t = now();
-  // remove expired or far-away pickups
-  S.pickups = S.pickups.filter(p => {
-    const keep = p.expires > t && dist(S.me, p) < CFG.pickupSpread*2.5;
-    if (!keep) removePickup(p.id);
-    return keep;
-  });
+  S.pickups = S.pickups.filter(p => { const keep = p.expires > t && dist(S.me, p) < CFG.pickupSpread*2.5; if (!keep) removePickup(p.id); return keep; });
   const near = S.pickups.filter(p => dist(S.me, p) < CFG.pickupSpread).length;
   for (let i = near; i < CFG.pickupsNearby; i++) {
     const ang = Math.random()*Math.PI*2, d = rnd(40, CFG.pickupSpread);
@@ -150,12 +135,8 @@ function spawnPickups() {
 }
 function drawPickup(p) {
   if (pkLayers[p.id] || !map) return;
-  const far = dist(S.me, p) > CFG.pickupRadius;
-  const mk = L.marker([p.lat, p.lng], { icon: L.divIcon({ className:'', html:`<div class="pk ${far?'far':''}">${PICK[p.type].icon}</div>`, iconSize:[30,30], iconAnchor:[15,15] }) }).addTo(map);
-  mk.on('click', () => {
-    const d = dist(S.me, p);
-    if (d <= CFG.pickupRadius) collect(p); else toast(PICK[p.type].icon + ' ' + PICK[p.type].label + ' – walk ' + Math.round(d - CFG.pickupRadius) + ' m closer');
-  });
+  const mk = L.marker([p.lat, p.lng], { icon: L.divIcon({ className:'', html:`<div class="pk">${PICK[p.type].icon}</div>`, iconSize:[30,30], iconAnchor:[15,15] }) }).addTo(map);
+  mk.on('click', () => { const d = dist(S.me, p); if (d <= CFG.pickupRadius) collect(p); else toast(PICK[p.type].icon + ' ' + PICK[p.type].label + ' – walk ' + Math.round(d - CFG.pickupRadius) + ' m closer'); });
   pkLayers[p.id] = mk;
 }
 function removePickup(id) { if (pkLayers[id]) { map.removeLayer(pkLayers[id]); delete pkLayers[id]; } }
@@ -163,11 +144,7 @@ function collect(p) {
   S.pickups = S.pickups.filter(x => x.id !== p.id); removePickup(p.id);
   if (p.type === 'food') { S.food += p.amt; pop('rFood'); toast('🍖 +' + p.amt + ' Food'); }
   if (p.type === 'gold') { S.gold += p.amt; pop('rGold'); toast('🪙 +' + p.amt + ' Gold'); }
-  if (p.type === 'chest') {
-    const k = KEYS[Math.floor(Math.random()*3)], n = Math.round(rnd(2,4));
-    S.troops[k] += n; S.food += 10; S.gold += 10;
-    toast('🎁 Supply chest! +' + n + ' ' + TROOPS[k].icon + ' +10 🍖 +10 🪙');
-  }
+  if (p.type === 'chest') { const k = KEYS[Math.floor(Math.random()*3)], n = Math.round(rnd(2,4)); S.troops[k] += n; S.food += 10; S.gold += 10; toast('🎁 Supply chest! +' + n + ' ' + TROOPS[k].icon + ' +10 🍖 +10 🪙'); }
   addXP(3); vib(50); renderTop();
 }
 function checkPickups() { S.pickups.slice().forEach(p => { if (dist(S.me, p) <= CFG.pickupRadius) collect(p); }); }
@@ -175,8 +152,7 @@ function checkPickups() { S.pickups.slice().forEach(p => { if (dist(S.me, p) <= 
 /* ---------- map (Singapore OneMap) ---------- */
 function initMap() {
   const sw = L.latLng(1.144, 103.535), ne = L.latLng(1.494, 104.502);
-  map = L.map('map', { zoomControl:false, attributionControl:true, minZoom:11, maxZoom:19,
-    maxBounds: L.latLngBounds(sw, ne), maxBoundsViscosity: 1 }).setView([S.me.lat, S.me.lng], 18);
+  map = L.map('map', { zoomControl:false, attributionControl:true, minZoom:11, maxZoom:19, maxBounds: L.latLngBounds(sw, ne), maxBoundsViscosity: 1 }).setView([S.me.lat, S.me.lng], 18);
   L.tileLayer('https://www.onemap.gov.sg/maps/tiles/' + (CFG.mapStyle || 'Night') + '/{z}/{x}/{y}.png', {
     detectRetina: true, minZoom: 11, maxZoom: 19,
     /** DO NOT REMOVE the OneMap attribution below (OneMap Terms of Use) **/
@@ -184,8 +160,7 @@ function initMap() {
   }).addTo(map);
   accCircle = L.circle([S.me.lat, S.me.lng], { radius: 10, color:'#3D8BFF', weight:1, fillOpacity:.08 }).addTo(map);
   meMarker = L.marker([S.me.lat, S.me.lng], { icon: L.divIcon({ className:'', html:'<div class="me"></div>', iconSize:[26,26], iconAnchor:[13,13] }), zIndexOffset:1000 }).addTo(map);
-  S.zones.forEach(drawZone);
-  S.pickups.forEach(drawPickup);
+  S.zones.forEach(drawZone); S.pickups.forEach(drawPickup);
   map.on('click', e => { if (demo) moveMe(e.latlng.lat, e.latlng.lng, 5); });
   map.on('dragstart', () => following = false);
 }
@@ -200,10 +175,7 @@ function drawZone(z) {
     const mk = L.marker([z.lat, z.lng], { icon }).addTo(map);
     circle.on('click', () => openZone(z.id)); mk.on('click', () => openZone(z.id));
     layers[z.id] = { circle, mk };
-  } else {
-    layers[z.id].circle.setStyle({ color:c, dashArray: z.owner==='neutral'?'6 6':null });
-    layers[z.id].mk.setIcon(icon);
-  }
+  } else { layers[z.id].circle.setStyle({ color:c, dashArray: z.owner==='neutral'?'6 6':null }); layers[z.id].mk.setIcon(icon); }
 }
 
 /* ---------- GPS ---------- */
@@ -212,10 +184,8 @@ function startGPS() {
   navigator.geolocation.watchPosition(p => {
     const { latitude:lat, longitude:lng, accuracy } = p.coords;
     $('gpsInfo').textContent = 'GPS ±' + Math.round(accuracy) + ' m' + (accuracy > CFG.maxAccuracy ? ' (weak)' : '');
-    S.accuracy = accuracy;
-    moveMe(lat, lng, accuracy);
-  }, err => { $('gpsInfo').textContent = 'GPS error: ' + err.message; },
-  { enableHighAccuracy:true, maximumAge:2000, timeout:15000 });
+    S.accuracy = accuracy; moveMe(lat, lng, accuracy);
+  }, err => { $('gpsInfo').textContent = 'GPS error: ' + err.message; }, { enableHighAccuracy:true, maximumAge:2000, timeout:15000 });
 }
 function moveMe(lat, lng, acc) {
   const p = { lat, lng, t: now() };
@@ -234,15 +204,10 @@ function moveMe(lat, lng, acc) {
   S.me = { lat, lng };
   meMarker.setLatLng([lat, lng]); accCircle.setLatLng([lat, lng]).setRadius(Math.min(acc||5, 100));
   if (following) map.panTo([lat, lng], { animate:true });
-  if (good) { explore(false); spawnPickups(); checkPickups(); refreshPickupStyle(); }
+  if (good) { explore(false); spawnPickups(); checkPickups(); }
   autoOpenNearby();
   if (selZone) renderZone();
   renderTop();
-}
-function refreshPickupStyle() {
-  S.pickups.forEach(p => { const mk = pkLayers[p.id]; if (!mk) return;
-    const el = mk.getElement && mk.getElement(); const d = el && el.querySelector('.pk');
-    if (d) d.classList.toggle('far', dist(S.me, p) > CFG.pickupRadius*2); });
 }
 function autoOpenNearby() {
   const inside = S.zones.find(z => dist(S.me, z) <= CFG.zoneRadius);
@@ -250,7 +215,7 @@ function autoOpenNearby() {
   if (!inside) lastAuto = null;
 }
 
-/* ---------- game loop ---------- */
+/* ---------- loop ---------- */
 function tick() {
   if (!S || S.over) return;
   const t = now();
@@ -261,13 +226,12 @@ function tick() {
       const m = 1 + 0.25*(z.level-1);
       if (z.owner === 'blue') { S.food += Math.round(ZT[z.type].food*m); S.gold += Math.round(ZT[z.type].gold*m); S.score.blue += ZT[z.type].pts; if (z.level >= 4) z.garrison.guard++; }
     });
-    // red scores only from turf that is "in play" (near you) so exploring doesn't unfairly boost red
     S.zones.filter(z => z.owner === 'red' && dist(S.me, z) < 800).forEach(z => S.score.red += ZT[z.type].pts);
     const mine = S.zones.filter(z => z.owner==='blue').length, inPlay = S.zones.filter(z => dist(S.me, z) < 800).length;
-    if (mine < inPlay*0.25) { S.food += 5; S.gold += 3; }   // underdog bonus
+    if (mine < inPlay*0.25) { S.food += 5; S.gold += 3; }
   }
   if (t - S.lastAI >= CFG.aiEverySec*1000) { S.lastAI = t; aiTurn(); }
-  if (S.pickups.length && S.pickups.some(p => p.expires < t)) spawnPickups();
+  if (S.pickups.some(p => p.expires < t)) spawnPickups();
   if (t >= S.endsAt) return endMatch();
   renderTop();
   if ($('troopPanel').classList.contains('on')) renderTroops();
@@ -276,7 +240,7 @@ function tick() {
 setInterval(tick, 1000);
 setInterval(save, 5000);
 
-/* ---------- red AI (acts on turf near the player) ---------- */
+/* ---------- red AI ---------- */
 function aiTurn() {
   const elapsed = (now() - S.started)/60000;
   const local = S.zones.filter(z => dist(S.me, z) < 800);
@@ -311,14 +275,34 @@ function power(army, vs, mode, stars) {
   });
   return p;
 }
-function scale(army, r) { const a = emptyArmy(); KEYS.forEach(k => a[k] = Math.floor((army[k]||0)*r)); return a; }
+// Remove `rate` of each troop type (rounded fairly), returns {kept, lost}
+function casualties(army, rate) {
+  const kept = emptyArmy(), lost = emptyArmy();
+  KEYS.forEach(k => { const n = army[k]||0; const l = Math.min(n, Math.round(n*rate)); lost[k] = l; kept[k] = n - l; });
+  return { kept, lost };
+}
 function resolve(army, z, stars) {
   const ap = power(army, z.garrison, 'atk', stars) * rnd(.9,1.1);
   const dp = power(z.garrison, army, 'def', { sword:1, archer:1, cav:1, guard:1 }) * ZT[z.type].def * (1 + 0.1*(z.level-1)) * rnd(.9,1.1);
   const win = ap > dp;
-  let survivors = emptyArmy();
-  if (win) { survivors = scale(army, Math.max(0.2, 1 - dp/ap)); if (!total(survivors)) { const k = KEYS.find(k => army[k]>0); survivors[k] = 1; } }
-  return { win, ap, dp, survivors, defLeft: win ? emptyArmy() : scale(z.garrison, 0.7) };
+  if (win) {
+    // closer fight = more losses (10%–80%)
+    const rate = clamp(dp/ap, CFG.minLossWin, CFG.maxLossWin);
+    const c = casualties(army, rate);
+    if (!total(c.kept)) { const k = KEYS.find(k => army[k] > 0); c.kept[k] = 1; c.lost[k]--; }
+    return { win, ap, dp, survivors: c.kept, lost: c.lost, defLeft: emptyArmy() };
+  }
+  // loss: some attackers retreat, defenders take damage
+  const c = casualties(army, 1 - CFG.retreatShare);
+  const defRate = clamp(ap/dp, 0.1, 0.7);
+  return { win, ap, dp, survivors: c.kept, lost: c.lost, defLeft: casualties(z.garrison, defRate).kept };
+}
+// split survivors: a share stays to guard the captured zone, the rest return to the player
+function splitGarrison(surv) {
+  const stay = emptyArmy(), back = emptyArmy();
+  KEYS.forEach(k => { const n = surv[k]||0; stay[k] = Math.floor(n*CFG.garrisonShare); back[k] = n - stay[k]; });
+  if (!total(stay)) { const k = KEYS.find(k => back[k] > 0); if (k) { stay[k] = 1; back[k]--; } }
+  return { stay, back };
 }
 
 /* ---------- zone sheet ---------- */
@@ -333,7 +317,7 @@ function renderZone() {
   const d = dist(S.me, z), inRange = d <= (archersOnly ? CFG.archerRange : CFG.zoneRadius);
   const accOK = demo || (S.accuracy||999) <= CFG.maxAccuracy;
   $('zDist').textContent = inRange ? 'Within range · ' + Math.round(d) + ' m' : Math.round(d) + ' m away – walk closer';
-  $('zGar').textContent = (z.owner==='blue' || P.level>=3) ? total(z.garrison) : '?';
+  $('zGar').textContent = z.owner==='blue' ? armyText(z.garrison) : (P.level>=3 ? total(z.garrison) : '?');
   $('zLvl').textContent = z.level;
   $('zProd').textContent = [T.food?'🍖'+T.food:'', T.gold?'🪙'+T.gold:'', z.type==='fort'?'+25% def':''].filter(Boolean).join(' ') || '-';
   const sh = z.shieldUntil - now();
@@ -347,19 +331,20 @@ function renderZone() {
     c.addEventListener('click', () => { sendSel.has(k) ? sendSel.delete(k) : sendSel.add(k); renderZone(); });
     box.appendChild(c);
   });
-  const btn = $('zAction'), up = $('zUpgrade');
+  const btn = $('zAction'), up = $('zUpgrade'), wd = $('zWithdraw');
   const army = emptyArmy(); sendSel.forEach(k => army[k] = S.troops[k]);
   if (z.owner === 'blue') {
     $('zHint').textContent = 'Station troops here to defend';
     btn.className = 'btn'; btn.textContent = '🛡️ Reinforce';
     btn.disabled = !inRange || !accOK || !total(army);
+    wd.classList.remove('hidden'); wd.disabled = !inRange || total(z.garrison) <= 1;
     up.classList.remove('hidden');
     const c = ZUP[z.level+1];
     if (c) { up.textContent = `⬆ Upgrade to Lv ${z.level+1} (🪙${c.gold}${c.food?' 🍖'+c.food:''})`; up.disabled = !inRange || S.gold < c.gold || S.food < c.food; }
     else { up.textContent = 'Max level'; up.disabled = true; }
   } else {
-    $('zHint').textContent = 'Choose troops to send';
-    up.classList.add('hidden'); btn.className = 'btn atk';
+    $('zHint').textContent = 'Choose troops to send · survivors come back to you';
+    up.classList.add('hidden'); wd.classList.add('hidden'); btn.className = 'btn atk';
     const cd = S.lastAttack + CFG.actionCooldownSec*1000 - now();
     let label = '⚔️ Attack';
     if (sh > 0) label = '🛡️ Shielded'; else if (!inRange) label = 'Walk closer (' + Math.round(d) + ' m)';
@@ -379,9 +364,17 @@ $('zAction').addEventListener('click', () => {
   }
   if (S.lastAttack + CFG.actionCooldownSec*1000 > now()) return;
   S.lastAttack = now();
-  KEYS.forEach(k => S.troops[k] -= army[k]);
+  KEYS.forEach(k => S.troops[k] -= army[k]);   // troops march out (they come back after the battle)
   const defBefore = Object.assign({}, z.garrison);
   playBattle(army, defBefore, resolve(army, z, S.stars), z);
+});
+// take troops back out of your own zone (leaves 1 guard)
+$('zWithdraw').addEventListener('click', () => {
+  const z = S.zones.find(x => x.id === selZone); if (!z || z.owner !== 'blue' || total(z.garrison) <= 1) return;
+  const keepK = KEYS.slice().sort((a,b) => TROOPS[b].def - TROOPS[a].def).find(k => z.garrison[k] > 0);
+  const back = Object.assign({}, z.garrison); back[keepK]--;
+  KEYS.forEach(k => { S.troops[k] += back[k]; z.garrison[k] -= back[k]; });
+  toast('↩ ' + armyText(back) + ' rejoined your army'); renderZone(); renderTop();
 });
 $('zUpgrade').addEventListener('click', () => {
   const z = S.zones.find(x => x.id === selZone); const c = z && ZUP[z.level+1]; if (!c) return;
@@ -400,7 +393,8 @@ function playBattle(army, def, res, z) {
   A.textContent = icons(army); D.textContent = icons(def);
   A.style.transform = 'translateX(-130%)'; D.style.transform = 'translateX(130%)';
   $('barA').style.width = '100%'; $('barD').style.width = '100%';
-  r.className = 'result'; r.innerHTML = ''; tag.style.opacity = 0; $('btnSkip').textContent = 'Skip';
+  r.className = 'result'; r.innerHTML = ''; $('report').className = 'report'; $('report').innerHTML = '';
+  tag.style.opacity = 0; $('btnSkip').textContent = 'Skip';
   ov.classList.add('show');
   const fd = frac(def); let call = '⚔️ Even fight';
   for (const k of KEYS) { const s = TROOPS[k].strong; if (army[k] && s && fd[s] > .3) { call = TROOPS[k].icon + ' vs ' + TROOPS[s].icon + ' ×1.5'; break; } }
@@ -411,30 +405,40 @@ function playBattle(army, def, res, z) {
   T(() => {
     const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = .8; ov.classList.add('shake'); vib(120);
     requestAnimationFrame(() => { fl.style.transition = 'opacity .4s'; fl.style.opacity = 0; });
-    const ratio = Math.min(res.ap, res.dp) / Math.max(res.ap, res.dp);
-    $(res.win ? 'barD' : 'barA').style.width = '0%';
-    $(res.win ? 'barA' : 'barD').style.width = Math.round((1-ratio)*100 + 10) + '%';
+    const lostPct = total(res.lost) / Math.max(1, total(army));
+    $('barA').style.width = Math.round((1 - lostPct)*100) + '%';
+    $('barD').style.width = res.win ? '0%' : Math.round(100*total(res.defLeft)/Math.max(1,total(def))) + '%';
   }, 2300);
   T(() => finishBattle(army, res, z), 3100);
 }
 function finishBattle(army, res, z) {
   if (pendingFinish === z) return; pendingFinish = z;
   battleTimers.forEach(clearTimeout); battleTimers = [];
-  const r = $('result');
+  const r = $('result'), rep = $('report');
   $('battle').classList.remove('shake'); $('sideA').style.transform = 'none'; $('sideD').style.transform = 'none';
+  let rows = `<div class="kv"><span>Sent</span><b>${armyText(army)}</b></div>
+              <div class="kv"><span>Lost</span><b class="l">${armyText(res.lost)}</b></div>`;
   if (res.win) {
+    const { stay, back } = splitGarrison(res.survivors);
+    KEYS.forEach(k => S.troops[k] += back[k]);           // survivors return to your army
     const loot = 15 + z.level*10, xp = 20 + (z.type==='hq'?30:0);
-    z.owner = 'blue'; z.garrison = res.survivors; z.level = Math.max(1, z.level-1); z.shieldUntil = now() + CFG.shieldSec*1000;
+    z.owner = 'blue'; z.garrison = stay; z.level = Math.max(1, z.level-1); z.shieldUntil = now() + CFG.shieldSec*1000;
     S.gold += loot; S.food += 10; S.score.blue += 10 + (z.type==='hq'?40:0);
     P.captures++; addXP(xp);
-    $('sideD').textContent = ''; $('barD').style.width = '0%';
+    $('sideD').textContent = ''; $('sideA').textContent = icons(res.survivors);
     r.innerHTML = '🚩 ZONE CAPTURED!<small>+' + loot + ' 🪙 · +10 🍖 · +' + xp + ' XP</small>';
+    rows += `<div class="kv"><span>Guarding zone</span><b class="g">${armyText(stay)}</b></div>
+             <div class="kv"><span>Returned to army</span><b class="r">${armyText(back)}</b></div>`;
     drawZone(z);
   } else {
+    KEYS.forEach(k => S.troops[k] += res.survivors[k]);  // retreating troops return
+    const killed = total(z.garrison) - total(res.defLeft);
     z.garrison = res.defLeft;
-    $('sideA').textContent = ''; $('barA').style.width = '0%';
-    r.innerHTML = '🛡️ DEFENDED<small>Your troops fell. Train more or try a counter unit!</small>';
+    $('sideA').textContent = icons(res.survivors) === '·' ? '' : icons(res.survivors);
+    r.innerHTML = '🛡️ DEFENDED<small>Enemy lost ' + killed + ' troops. Try a counter unit!</small>';
+    rows += `<div class="kv"><span>Retreated to army</span><b class="r">${armyText(res.survivors)}</b></div>`;
   }
+  rep.innerHTML = rows; rep.classList.add('on');
   r.classList.add('on'); $('btnSkip').textContent = 'Continue'; renderTop(); save();
 }
 $('btnSkip').addEventListener('click', () => {
@@ -450,8 +454,9 @@ function renderTroops() {
     const row = document.createElement('div'); row.className = 'trow';
     const cost = '🍖' + (t.food*5) + (t.gold ? ' 🪙' + (t.gold*5) : '');
     const nextStar = STAR_COST[st+1];
+    const stationed = S.zones.filter(z => z.owner==='blue').reduce((s,z) => s + (z.garrison[k]||0), 0);
     row.innerHTML = `<div class="ic">${t.icon}</div><div class="info"><b>${t.name}</b> <span class="stars">${'★'.repeat(st)}</span>
-      <div class="mu small">×${S.troops[k]} · ${t.strong ? 'Strong vs ' + TROOPS[t.strong].icon : 'Defence only, 2× def'}</div></div>`;
+      <div class="mu small">×${S.troops[k]} with you${stationed ? ' · ' + stationed + ' guarding' : ''} · ${t.strong ? 'Strong vs ' + TROOPS[t.strong].icon : 'Defence only'}</div></div>`;
     const train = document.createElement('button'); train.type = 'button'; train.className = 'mini';
     train.textContent = 'Train 5 · ' + cost;
     train.disabled = S.food < t.food*5 || S.gold < t.gold*5 || S.queue.length >= 3;
@@ -467,7 +472,7 @@ function renderTroops() {
   const q = $('queueBox'); q.innerHTML = S.queue.length ? '<div class="mu small" style="margin-top:10px">Training queue (max 3)</div>' : '';
   S.queue.forEach(x => {
     const pct = 100 * (1 - (x.endsAt - now()) / x.dur);
-    q.innerHTML += `<div class="q"><span>${TROOPS[x.type].icon} ${x.qty} ${TROOPS[x.type].name}</span><span>${fmt(x.endsAt-now())}</span></div><div class="prog"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div>`;
+    q.innerHTML += `<div class="q"><span>${TROOPS[x.type].icon} ${x.qty} ${TROOPS[x.type].name}</span><span>${fmt(x.endsAt-now())}</span></div><div class="prog"><i style="width:${clamp(pct,0,100)}%"></i></div>`;
   });
   $('btnKit').classList.toggle('hidden', !!(total(S.troops) || S.queue.length));
   $('btnKit').disabled = now() - S.kitAt < 60000;
@@ -533,10 +538,7 @@ $('btnNew').addEventListener('click', () => { localStorage.removeItem(SAVE); loc
 
 /* ---------- start ---------- */
 const inSG = (lat, lng) => lat > 1.144 && lat < 1.494 && lng > 103.535 && lng < 104.502;
-function afterMapReady() {
-  renderTop(); spawnPickups();
-  if (demo) $('gpsInfo').textContent = 'DEMO: tap the map to move'; else startGPS();
-}
+function afterMapReady() { renderTop(); spawnPickups(); if (demo) $('gpsInfo').textContent = 'DEMO: tap the map to move'; else startGPS(); }
 function begin(useDemo, resume) {
   demo = useDemo;
   const nm = $('nameIn').value.trim(); if (nm) { P.name = nm.slice(0,16); saveProfile(); }

@@ -29,7 +29,6 @@ input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);ba
 .overlay.show{display:flex}
 .card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px;width:100%;max-width:380px}
 .center{text-align:center}.logo{font-size:48px}
-/* sheets – hidden ones must not block taps on nav */
 .sheet,.panel{position:fixed;left:0;right:0;bottom:62px;z-index:550;visibility:hidden;background:var(--card);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:22px 22px 0 0;padding:12px 16px 16px;transform:translateY(120%);transition:transform .3s,visibility .3s;max-height:72vh;overflow:auto}
 .sheet.on,.panel.on{transform:none;visibility:visible}
 .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px}
@@ -50,7 +49,6 @@ input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);ba
 .q{display:flex;justify-content:space-between;font-size:13px;padding:6px 0}
 .prog{height:5px;background:#26314a;border-radius:3px;overflow:hidden;margin-top:3px}.prog i{display:block;height:100%;background:var(--blue)}
 .kv{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
-/* map markers */
 .zm{display:flex;flex-direction:column;align-items:center}
 .zm .e{font-size:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
 .zm .l{font-size:10px;font-weight:700;background:rgba(10,14,24,.85);padding:1px 6px;border-radius:6px;border:1px solid;white-space:nowrap}
@@ -66,16 +64,19 @@ input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);ba
 .leaflet-control-attribution{background:rgba(15,20,32,.8)!important;color:#8a94a8!important;font-size:10px;margin-bottom:64px!important}
 .leaflet-control-attribution a{color:#3D8BFF!important}
 .leaflet-control-attribution img{vertical-align:middle}
-/* battle */
 .arena{display:flex;justify-content:space-between;width:92%;max-width:420px;font-size:34px;position:relative;height:80px;align-items:center}
 .side{display:flex;flex-wrap:wrap;gap:2px;max-width:46%;transition:transform .6s cubic-bezier(.5,0,.3,1)}
 #sideD{justify-content:flex-end}
 .bars{width:92%;max-width:420px;display:flex;gap:8px;margin:16px 0}
 .bar{flex:1;height:10px;background:#333;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;width:100%;transition:width 1s}
 .tag{position:absolute;left:50%;top:-38px;transform:translateX(-50%);font-size:14px;background:var(--gold);color:#000;padding:3px 10px;border-radius:10px;font-weight:800;opacity:0;transition:opacity .3s;white-space:nowrap}
-.result{font-size:26px;font-weight:900;opacity:0;transform:scale(.5);transition:all .4s cubic-bezier(.3,1.6,.5,1);text-align:center;min-height:60px}
+.result{font-size:26px;font-weight:900;opacity:0;transform:scale(.5);transition:all .4s cubic-bezier(.3,1.6,.5,1);text-align:center;min-height:40px}
 .result.on{opacity:1;transform:none}
 .result small{display:block;font-size:15px;font-weight:600;margin-top:6px}
+.report{width:92%;max-width:340px;margin-top:10px;opacity:0;transition:opacity .4s .2s}
+.report.on{opacity:1}
+.report .kv{font-size:14px;color:#e8ecf4}
+.report .kv b.l{color:var(--red)}.report .kv b.g{color:var(--gold)}.report .kv b.r{color:#2ED18B}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .shake{animation:sh .35s}
 @keyframes sh{25%{transform:translate(6px,-4px)}50%{transform:translate(-6px,4px)}75%{transform:translate(4px,2px)}}

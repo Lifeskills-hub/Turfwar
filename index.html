@@ -8,8 +8,6 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-<!-- START SCREEN -->
 <div id="start" class="overlay show">
   <div class="card center">
     <div class="logo">👑</div>
@@ -22,8 +20,6 @@
     <p class="mu small">⚠️ Look up while walking. Stay off roads and carparks.</p>
   </div>
 </div>
-
-<!-- TOP BAR -->
 <header id="top">
   <span>🍖 <b id="rFood">0</b></span>
   <span>🪙 <b id="rGold">0</b></span>
@@ -31,13 +27,10 @@
   <span>⏱ <b id="rTime">--:--</b></span>
 </header>
 <div id="score"><span class="b">🔵 <b id="sBlue">0</b></span><span class="vs">vs</span><span class="r"><b id="sRed">0</b> 🔴</span></div>
-
 <div id="map"></div>
 <button id="btnCenter" class="fab" type="button" aria-label="Recenter">◎</button>
 <div id="gpsInfo" class="pill">GPS: waiting…</div>
 <div id="toast" aria-live="polite"></div>
-
-<!-- ZONE SHEET -->
 <section id="zoneSheet" class="sheet" aria-label="Zone details">
   <div class="grab"></div>
   <div class="row between">
@@ -55,10 +48,9 @@
   <div class="mu small" id="zHint">Choose troops to send</div>
   <div id="zTroops" class="chips"></div>
   <button id="zAction" class="btn" type="button">Attack</button>
+  <button id="zWithdraw" class="btn ghost hidden" type="button">↩ Withdraw troops to army</button>
   <button id="zUpgrade" class="btn ghost hidden" type="button">Upgrade zone</button>
 </section>
-
-<!-- TROOPS PANEL -->
 <section id="troopPanel" class="panel">
   <div class="row between"><h2>Your army</h2><button class="x" data-close type="button" aria-label="Close">✕</button></div>
   <div class="mu small">Train troops, then walk to a zone to attack.</div>
@@ -66,15 +58,11 @@
   <div id="queueBox"></div>
   <button id="btnKit" class="btn ghost hidden" type="button">🎁 Free respawn kit (5 Swordsmen)</button>
 </section>
-
-<!-- TEAM PANEL -->
 <section id="teamPanel" class="panel">
   <div class="row between"><h2>Team & profile</h2><button class="x" data-close type="button" aria-label="Close">✕</button></div>
   <div id="teamBox"></div>
   <button id="btnEnd" class="btn ghost" type="button">End match now</button>
 </section>
-
-<!-- BATTLE -->
 <div id="battle" class="overlay" aria-live="polite">
   <div class="arena">
     <div id="tag" class="tag"></div>
@@ -83,11 +71,10 @@
   </div>
   <div class="bars"><div class="bar"><i id="barA" style="background:#3D8BFF"></i></div><div class="bar"><i id="barD" style="background:#FF4D5E"></i></div></div>
   <div id="result" class="result"></div>
+  <div id="report" class="report"></div>
   <button id="btnSkip" class="btn ghost small" type="button">Skip</button>
   <div id="flash" class="flash"></div>
 </div>
-
-<!-- END SCREEN -->
 <div id="endScreen" class="overlay">
   <div class="card center">
     <h1 id="endTitle">Match over</h1>
@@ -95,14 +82,11 @@
     <button id="btnNew" class="btn" type="button">New match</button>
   </div>
 </div>
-
-<!-- BOTTOM NAV -->
 <nav id="nav">
   <button type="button" data-tab="map" class="on">🗺️<span>Map</span></button>
   <button type="button" data-tab="troops">⚔️<span>Troops</span></button>
   <button type="button" data-tab="team">👥<span>Team</span></button>
 </nav>
-
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>

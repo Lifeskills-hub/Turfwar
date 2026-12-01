@@ -12,20 +12,19 @@ window.CFG = {
   start: { food: 120, gold: 40, troops: { sword: 6, archer: 4, cav: 0, guard: 0 } },
   defaultPoint: { lat: 1.3796, lng: 103.6957 }, // used if you are outside Singapore
 
-  // ---- EXPLORATION: new turf appears as you move ----
-  dynamicZones: true,     // true = new zones spawn as you explore
-  cellSize: 120,          // metres – map is split into cells; some cells get a zone
-  zoneChance: 0.55,       // chance a cell has a zone
-  spawnRadius: 350,       // metres around you that get filled with zones
+  // ---- BATTLE CASUALTIES ----
+  minLossWin: 0.10,       // even an easy win loses at least 10% of the attackers
+  maxLossWin: 0.80,       // a very close win loses up to 80%
+  garrisonShare: 0.30,    // after a win, this share of survivors stays to guard the zone (min 1)
+  retreatShare: 0.25,     // after a loss, this share of attackers escapes back to your army
+
+  // ---- EXPLORATION ----
+  dynamicZones: true, cellSize: 120, zoneChance: 0.55, spawnRadius: 350,
 
   // ---- RESOURCE PICKUPS ----
-  pickupRadius: 25,       // metres – walk this close to collect
-  pickupsNearby: 6,       // keep about this many pickups around you
-  pickupLifeSec: 300,     // pickups disappear after this
-  pickupSpread: 200,      // metres – how far from you pickups spawn
+  pickupRadius: 25, pickupsNearby: 6, pickupLifeSec: 300, pickupSpread: 200,
 
-  // Optional FIXED campus zones (always present). Leave [] for auto only.
-  // type: farm | mine | fort | hq     owner: blue | red | neutral
+  // Optional FIXED campus zones. type: farm | mine | fort | hq   owner: blue | red | neutral
   zones: [
     // { name: "Canteen", type: "farm", lat: 1.3800, lng: 103.6960, owner: "neutral" },
   ]
